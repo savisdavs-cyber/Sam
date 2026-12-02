@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<meta charset="UTF-8">
+<title>FenMovies original capture fixture</title>
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden}canvas{display:block;width:100%;height:100%}
+</style>
+<canvas width="640" height="360"></canvas>
+<script>
+const canvas = document.querySelector('canvas');
+const context = canvas.getContext('2d');
+const duration = 25 * 60;
+const audio = new AudioContext();
+const oscillator = audio.createOscillator();
+const volume = audio.createGain();
+oscillator.connect(volume).connect(audio.destination);
+oscillator.start();
+volume.gain.value = 0;
+let playing = false;
+let offset = 0;
+let started = performance.now();
+const clock = () => Math.min(duration, offset + (playing ? (performance.now() - started) / 1000 : 0));
+const emit = type => parent.postMessage({type:'fen-capture:' + type, currentTime:clock(), duration}, location.origin);
+
+function draw() {
+  const time = clock();
+  const seconds = Math.floor(time);
+  const label = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2,'0');
+  context.fillStyle = time < 1200 ? '#42251a' : '#16364a';
+  context.fillRect(0,0,640,360);
+  context.fillStyle = '#fff';
+  context.textAlign = 'center';
+  context.font = '24px sans-serif';
+  context.fillText('FENMOVIES · CAPTURE TEST',320,110);
+  context.font = 'bold 90px monospace';
+  context.fillText(label,320,236);
+  context.fillStyle = '#ff9d55';
+  context.fillRect(44,276,552*time/duration,5);
+  requestAnimationFrame(draw);
+}
+window.addEventListener('message',async event => {
+  if (event.origin !== location.origin || event.source !== parent || event.data?.type !== 'fen-capture:command') return;
+  const {command,args} = event.data;
+  if (command === 'play') {
+    await audio.resume();
+    if (playing) return emit('play');
+    started = performance.now();
+    playing = true;
+    volume.gain.value = 0.07;
+    emit('play');
+  } else if (command === 'pause') {
+    offset = clock();
+    playing = false;
+    volume.gain.value = 0;
+    emit('pause');
+  } else if (command === 'seek' && Number.isFinite(args?.[0])) {
+    offset = Math.max(0,Math.min(duration - 1,args[0]));
+    started = performance.now();
+    oscillator.frequency.value = offset < 1200 ? 360 : 520;
+    emit('seeked');
+  }
+});
+setInterval(() => {if(playing)emit('timeupdate')},250);
+draw();
+emit('ready');
+</script>
+</html>
