@@ -21,6 +21,7 @@ let offset = 0;
 let started = performance.now();
 const clock = () => Math.min(duration, offset + (playing ? (performance.now() - started) / 1000 : 0));
 const emit = type => parent.postMessage({type:'fen-capture:' + type, currentTime:clock(), duration}, location.origin);
+const afterPaint = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 
 function draw() {
   const time = clock();
@@ -47,6 +48,7 @@ window.addEventListener('message',async event => {
     started = performance.now();
     playing = true;
     volume.gain.value = 0.07;
+    await afterPaint();
     emit('play');
   } else if (command === 'pause') {
     offset = clock();
@@ -57,6 +59,7 @@ window.addEventListener('message',async event => {
     offset = Math.max(0,Math.min(duration - 1,args[0]));
     started = performance.now();
     oscillator.frequency.value = offset < 1200 ? 360 : 520;
+    await afterPaint();
     emit('seeked');
   }
 });

@@ -7,4 +7,5 @@ Xvfb :99 -screen 0 640x360x24 -nolisten tcp &
 pulseaudio --start --exit-idle-time=-1
 pactl load-module module-null-sink sink_name=fen
 pactl set-default-sink fen
+export PULSE_SINK=fen
 exec node capture.cjs
