@@ -44,7 +44,15 @@ async function progressiveRequest(req,res){
  let body='';try{for await(const chunk of req){body+=chunk;if(body.length>1024)return progressiveJson(res,413,{message:'Request too large.',attempted:0})}const {code,authorized}=JSON.parse(body);if(authorized!==true||typeof code!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(code))return progressiveJson(res,400,{message:'Enter an authorized title code.',attempted:0});if(progressiveAttempted)return progressiveJson(res,409,{message:'Test already attempted.',attempted:0});progressiveAttempted=true;
  const upstream=await fetch('https://developers.streamyke.com/api/developers/v1/movies/'+encodeURIComponent(code)+'/',{headers:{Authorization:'Bearer '+process.env.STREAMYKE_API_KEY,Accept:'application/json'},redirect:'manual',signal:AbortSignal.timeout(20000)});
  const base={attempted:1,remaining:upstream.headers.get('x-developer-requests-remaining'),upstreamStatus:upstream.status};
- if(!upstream.ok)return progressiveJson(res,502,{...base,message:'Provider returned an error; no retry was made.'});
+ if(!upstream.ok){
+ const ct=upstream.headers.get('content-type')||'unknown';
+ const ray=upstream.headers.get('cf-ray')||'not reported';
+ const server=upstream.headers.get('server')||'not reported';
+ let detail='No structured provider error was returned.';
+ if(ct.includes('json')){try{const err=await upstream.json();const msg=[err.code,err.detail,err.message,typeof err.error==='string'?err.error:null].filter(x=>typeof x==='string').join(' | ');if(msg)detail=msg.replace(/https?:\/\/\S+/gi,'[URL omitted]').replace(/(?:sk_live_|test_)[A-Za-z0-9_.-]+/g,'[credential omitted]').slice(0,250)}catch{}}
+ else if(ct.includes('html')){const page=await upstream.text();if(/cloudflare|attention required|error 1020|just a moment/i.test(page))detail='HTML security gateway response (Cloudflare indicators present). Contact the provider to authorize this server.';}
+ return progressiveJson(res,502,{...base,message:'Provider refused the request. No retry made. '+detail+' | Content type: '+ct+' | Server: '+server+' | Reference: '+ray});
+ }
  const d=await upstream.json();const sources=d.video_sources??d.data?.video_sources??d.movie?.video_sources;const candidates=[];
  function collect(x,hint='',depth=0){if(depth>5||!x)return;if(Array.isArray(x)){for(const y of x)collect(y,hint,depth+1);return}if(typeof x==='string'){try{const u=new URL(x);if(u.protocol==='https:'&&!/m3u8|\.mpd(?:$|\?)/i.test(u.pathname)&&(/\.mp4$/i.test(u.pathname)||/progressive|video\/mp4|\bmp4\b/i.test(hint))&&!/hls|dash|mpegurl/i.test(hint)&&u.hostname!=='developers.streamyke.com')candidates.push(u.href)}catch{}return}if(typeof x==='object'){const label=[hint,x.type,x.format,x.protocol,x.mime_type,x.content_type,x.delivery_type,x.kind].filter(y=>typeof y==='string').join(' ');for(const [k,y] of Object.entries(x))if(typeof y==='object'||(typeof y==='string'&&/^https:\/\//i.test(y)))collect(y,label+' '+k,depth+1)}}
  collect(sources);
