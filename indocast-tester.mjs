@@ -22,3 +22,26 @@ http.createServer(async(req,res)=>{
  const t=performance.now();try{let r=await fetch(url,{method,headers:{'x-api-key':key,accept:'application/json',...(payload?{'content-type':'application/json'}:{})},body:payload,redirect:'error',signal:AbortSignal.timeout(18000)});let raw=await r.text(),data;try{data=JSON.parse(raw.replace(/(:\s*)(\d{16,})(?=\s*[,}\]])/g,'$1"$2"'))}catch{data=raw.slice(0,2000)}return send(res,200,{ok:r.ok,status:r.status,ms:Math.round(performance.now()-t),data})}catch(err){return send(res,200,{ok:false,status:null,ms:Math.round(performance.now()-t),error:'Upstream connection failed: '+(err.cause?.code||err.name)})}
  }catch{return send(res,400,{error:'Invalid request'})}
 }).listen(Number(process.env.PORT)||3000,'0.0.0.0');
+
+
+async function metadataSelfTest(){
+ const key=process.env.INDOCAST_TEST_KEY;
+ if(!key)return;
+ delete process.env.INDOCAST_TEST_KEY;
+ for(const [name,path,body] of [
+  ['home','/api/filmbox/home',null],
+  ['search','/api/filmbox/search',{keyword:'Zootopia',page:'1',perPage:'28',subjectType:'1'}],
+  ['search-default','/api/filmbox/search',{keyword:'Zootopia',page:'1',perPage:'28',subjectType:'2'}]
+ ]){
+ const t=performance.now();
+ try{
+ const r=await fetch('https://indocast.site'+path,{method:body?'POST':'GET',headers:{'x-api-key':key,accept:'application/json',...(body?{'content-type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,redirect:'error',signal:AbortSignal.timeout(12000)});
+ const raw=await r.text();let j;try{j=JSON.parse(raw)}catch{}
+ let matches=0,records=0,fields=new Set();
+ function scan(x,d=0){if(!x||typeof x!=='object'||d>12)return;if(!Array.isArray(x)){if(x.title||x.name||x.subjectTitle){records++;if(/zootopia/i.test(String(x.title??x.name??x.subjectTitle)))matches++;Object.keys(x).forEach(k=>fields.add(k))}}for(const v of Object.values(x).slice(0,250))scan(v,d+1)}
+ scan(j);
+ console.log('INDOCAST_METADATA_PROBE '+JSON.stringify({name,status:r.status,ms:Math.round(performance.now()-t),json:!!j,topFields:Object.keys(j??{}).slice(0,12),records,matches,fields:[...fields].slice(0,30)}));
+ }catch(e){console.log('INDOCAST_METADATA_PROBE '+JSON.stringify({name,error:e.cause?.code??e.name,ms:Math.round(performance.now()-t)}))}
+ }
+}
+void metadataSelfTest();
