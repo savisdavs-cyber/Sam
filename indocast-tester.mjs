@@ -25,15 +25,17 @@ http.createServer(async(req,res)=>{
 
 
 async function metadataSelfTest(){
-const key=process.env.INDOCAST_TEST_KEY;if(!key)return;delete process.env.INDOCAST_TEST_KEY;
+const key=process.env.INDOCAST_TEST_KEY;if(!key||process.env.INDOCAST_TEST_RUN!=='media-check')return;delete process.env.INDOCAST_TEST_KEY;delete process.env.INDOCAST_TEST_RUN;
 const t=performance.now();
 try{
 const u=new URL('https://indocast.site/api/filmbox/getplay');for(const [k,v] of Object.entries({subjectId:'6375320143991919952',detailPath:'timur-MUyFxi62XA7',se:'0',ep:'0',lang:'in_id'}))u.searchParams.set(k,v);
 const r=await fetch(u,{headers:{'x-api-key':key,accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(15000)});let j;try{j=await r.json()}catch{}
-let hls=0,mp4=0,dash=0,other=0;const seen=new Set();function walk(x,d=0){if(!x||typeof x!=='object'||d>14)return;for(const [k,v] of Object.entries(x)){if(typeof v==='object'){walk(v,d+1);continue}if(typeof v!=='string'||!v.startsWith('https://')||seen.has(v))continue;seen.add(v);const p=new URL(v).pathname.toLowerCase();if(p.endsWith('.m3u8')||/hls|m3u8/i.test(k))hls++;else if(p.endsWith('.mp4')||/mp4/i.test(k))mp4++;else if(p.endsWith('.mpd')||/dash|mpd/i.test(k))dash++;else other++;}}
-if(r.ok)walk(j);
 const msg=typeof j?.message==='string'?j.message.replaceAll(key,'[redacted]').replace(/indocast_[a-zA-Z0-9]+/g,'[redacted]').slice(0,180):null;
-console.log('INDOCAST_EXAMPLE_PROBE '+JSON.stringify({status:r.status,ms:Math.round(performance.now()-t),code:typeof j?.code==='number'?j.code:null,message:msg,hls,mp4,dash,other}));
-}catch(e){console.log('INDOCAST_EXAMPLE_PROBE '+JSON.stringify({error:e.cause?.code??e.name}))}
+console.log('INDOCAST_MEDIA_CHECK '+JSON.stringify({stage:'api',status:r.status,ms:Math.round(performance.now()-t),code:typeof j?.code==='number'?j.code:null,message:msg}));if(!r.ok||!j)return;
+const sources=[];const seen=new Set();function walk(x,d=0){if(!x||typeof x!=='object'||d>14)return;for(const [k,v] of Object.entries(x)){if(typeof v==='object'){walk(v,d+1);continue}if(typeof v!=='string'||!v.startsWith('https://')||seen.has(v))continue;let p;try{p=new URL(v)}catch{continue}if(p.username||p.password)continue;if(p.pathname.toLowerCase().endsWith('.mp4')||/mp4/i.test(k)){seen.add(v);sources.push({url:v,quality:String(x.quality??x.resolution??x.height??x.label??'unknown').slice(0,30)})}}}walk(j);
+console.log('INDOCAST_MEDIA_CHECK '+JSON.stringify({stage:'sources',count:sources.length,qualities:sources.map(x=>x.quality)}));if(!sources.length)return;
+const v=sources[0];const a=performance.now();const media=await fetch(v.url,{headers:{Range:'bytes=0-65535'},redirect:'follow',signal:AbortSignal.timeout(12000)});const type=media.headers.get('content-type'),range=media.headers.get('content-range'),acceptRanges=media.headers.get('accept-ranges');let bytes=Buffer.alloc(0);if(media.body){const rd=media.body.getReader();try{while(bytes.length<65536){const q=await rd.read();if(q.done)break;bytes=Buffer.concat([bytes,Buffer.from(q.value).subarray(0,65536-bytes.length)])}}finally{await rd.cancel().catch(()=>{})}}
+console.log('INDOCAST_MEDIA_CHECK '+JSON.stringify({stage:'media',status:media.status,ms:Math.round(performance.now()-a),contentType:type,contentRange:range,acceptRanges,bytes:bytes.length,mp4Signature:bytes.length>=12&&bytes.subarray(4,8).toString('ascii')==='ftyp',quality:v.quality}));
+}catch(e){console.log('INDOCAST_MEDIA_CHECK '+JSON.stringify({stage:'error',error:e.cause?.code??e.name}))}
 }
 void metadataSelfTest();
