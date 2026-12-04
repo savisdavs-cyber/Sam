@@ -39,3 +39,14 @@ console.log('INDOCAST_MEDIA_CHECK '+JSON.stringify({stage:'media',status:media.s
 }catch(e){console.log('INDOCAST_MEDIA_CHECK '+JSON.stringify({stage:'error',error:e.cause?.code??e.name}))}
 }
 void metadataSelfTest();
+
+async function apiPlayerProbe(){
+if(process.env.APIPLAYER_TEST_RUN!=='manifest-check')return;delete process.env.APIPLAYER_TEST_RUN;
+const t=performance.now();try{
+const u=new URL('https://apiplayer.ru/manifest.php');u.searchParams.set('path','/embed/movie/961');u.searchParams.set('server','s2');u.searchParams.set('vid','v_user123');
+const r=await fetch(u,{headers:{accept:'application/json'},signal:AbortSignal.timeout(20000)});const raw=await r.text();let j;try{j=JSON.parse(raw)}catch{}
+let hls=0,mp4=0,dash=0;function walk(x,d=0){if(!x||typeof x!=='object'||d>15)return;for(const v of Object.values(x)){if(typeof v==='object')walk(v,d+1);else if(typeof v==='string'){if(/\.m3u8(?:\?|$)/i.test(v))hls++;else if(/\.mp4(?:\?|$)/i.test(v))mp4++;else if(/\.mpd(?:\?|$)/i.test(v))dash++}}}walk(j);
+console.log('APIPLAYER_PROBE '+JSON.stringify({status:r.status,ms:Math.round(performance.now()-t),type:r.headers.get('content-type'),json:!!j,bytes:raw.length,keys:j&&typeof j==='object'?Object.keys(j).slice(0,20):[],hls,mp4,dash,error:typeof j?.error==='string'?j.error.slice(0,120):null}));
+}catch(e){console.log('APIPLAYER_PROBE '+JSON.stringify({error:e.cause?.code??e.name,ms:Math.round(performance.now()-t)}))}
+}
+void apiPlayerProbe();
