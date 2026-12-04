@@ -25,19 +25,15 @@ http.createServer(async(req,res)=>{
 
 
 async function metadataSelfTest(){
- const key=process.env.INDOCAST_TEST_KEY;if(!key)return;delete process.env.INDOCAST_TEST_KEY;
- const redact=v=>typeof v==='string'?v.replaceAll(key,'[redacted]').replace(/indocast_[a-zA-Z0-9]+/g,'[redacted]').slice(0,200):typeof v==='number'?v:null;
- async function req(name,path,payload){const t=performance.now();const r=await fetch('https://indocast.site'+path,{method:payload?'POST':'GET',headers:{'x-api-key':key,accept:'application/json',...(payload?{'content-type':'application/json'}:{})},body:payload?JSON.stringify(payload):undefined,redirect:'error',signal:AbortSignal.timeout(15000)});const raw=await r.text();let j;try{j=JSON.parse(raw.replace(/(:\s*)(\d{16,})(?=\s*[,}\]])/g,'$1"$2"'))}catch{};console.log('INDOCAST_PLAY_TEST '+JSON.stringify({name,status:r.status,ms:Math.round(performance.now()-t),code:redact(j?.code),message:redact(j?.message)}));return r.ok&&j?.code!==429?j:null}
- function walk(x,fn,d=0){if(!x||typeof x!=='object'||d>14)return;if(!Array.isArray(x))fn(x);for(const v of Object.values(x).slice(0,300))walk(v,fn,d+1)}
- try{
- const j=await req('search','/api/filmbox/search',{keyword:'The General',page:'1',perPage:'28',subjectType:'1'});if(!j)return;
- let match=null,records=0,titles=[];
- walk(j,o=>{const title=o.title??o.name??o.subjectTitle;const id=o.subjectId??o.subject_id??o.id;const detail=o.detailPath??o.detail_path;if(typeof title!=='string')return;records++;if(titles.length<15)titles.push(redact(title));const year=String(o.releaseDate??o.year??o.releaseYear??'');if(/^the general$/i.test(title.trim())&&year.includes('1926')&&id!=null&&typeof detail==='string')match={id:String(id),detail};});
- console.log('INDOCAST_PLAY_TEST '+JSON.stringify({name:'search-results',records,titles,matched:!!match}));if(!match)return;
- const q=new URLSearchParams({subjectId:match.id,detailPath:match.detail,se:'0',ep:'0',lang:'in_id'});
- const p=await req('play','/api/filmbox/getplay?'+q);if(!p)return;
- let hls=0,mp4=0,dash=0;const seen=new Set();walk(p,o=>{for(const [k,v] of Object.entries(o)){if(typeof v!=='string'||!v.startsWith('https://')||seen.has(v))continue;seen.add(v);let path;try{path=new URL(v).pathname.toLowerCase()}catch{continue}if(path.endsWith('.m3u8')||/hls|m3u8/i.test(k))hls++;else if(path.endsWith('.mp4')||/mp4/i.test(k))mp4++;else if(path.endsWith('.mpd')||/dash|mpd/i.test(k))dash++;}});
- console.log('INDOCAST_PLAY_TEST '+JSON.stringify({name:'formats',hls,mp4,dash}));
- }catch(e){console.log('INDOCAST_PLAY_TEST '+JSON.stringify({error:e.cause?.code??e.name}))}
+const key=process.env.INDOCAST_TEST_KEY;if(!key)return;delete process.env.INDOCAST_TEST_KEY;
+const t=performance.now();
+try{
+const u=new URL('https://indocast.site/api/filmbox/getplay');for(const [k,v] of Object.entries({subjectId:'6375320143991919952',detailPath:'timur-MUyFxi62XA7',se:'0',ep:'0',lang:'in_id'}))u.searchParams.set(k,v);
+const r=await fetch(u,{headers:{'x-api-key':key,accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(15000)});let j;try{j=await r.json()}catch{}
+let hls=0,mp4=0,dash=0,other=0;const seen=new Set();function walk(x,d=0){if(!x||typeof x!=='object'||d>14)return;for(const [k,v] of Object.entries(x)){if(typeof v==='object'){walk(v,d+1);continue}if(typeof v!=='string'||!v.startsWith('https://')||seen.has(v))continue;seen.add(v);const p=new URL(v).pathname.toLowerCase();if(p.endsWith('.m3u8')||/hls|m3u8/i.test(k))hls++;else if(p.endsWith('.mp4')||/mp4/i.test(k))mp4++;else if(p.endsWith('.mpd')||/dash|mpd/i.test(k))dash++;else other++;}}
+if(r.ok)walk(j);
+const msg=typeof j?.message==='string'?j.message.replaceAll(key,'[redacted]').replace(/indocast_[a-zA-Z0-9]+/g,'[redacted]').slice(0,180):null;
+console.log('INDOCAST_EXAMPLE_PROBE '+JSON.stringify({status:r.status,ms:Math.round(performance.now()-t),code:typeof j?.code==='number'?j.code:null,message:msg,hls,mp4,dash,other}));
+}catch(e){console.log('INDOCAST_EXAMPLE_PROBE '+JSON.stringify({error:e.cause?.code??e.name}))}
 }
 void metadataSelfTest();
