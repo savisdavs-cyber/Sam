@@ -1,0 +1,18 @@
+name: CinePro runtime smoke check
+on:
+  push:
+    branches: [fen-cinepro-runtime-check]
+    paths: [.github/workflows/cinepro-runtime-check.yml]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Check registry access and pull the previous test image
+        run: docker pull ghcr.io/cinepro-org/core:main-98ba005
+      - name: Inspect image runtime metadata
+        run: docker image inspect ghcr.io/cinepro-org/core:main-98ba005 --format '{{.Os}}/{{.Architecture}} {{json .Config.Entrypoint}} {{json .Config.Cmd}}'
+      - name: Check Node runtime without network or credentials
+        run: docker run --rm --network none --entrypoint node ghcr.io/cinepro-org/core:main-98ba005 --version
